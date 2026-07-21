@@ -3,6 +3,9 @@
 Thumbs.db
 .vscode/
 .idea/
+backend/.classpath
+backend/.project
+backend/.settings/
 
 # Java / Maven
 backend/target/
