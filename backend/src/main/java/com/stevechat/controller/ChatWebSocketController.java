@@ -1,6 +1,8 @@
 package com.stevechat.controller;
 
 import java.security.Principal;
+import java.util.Locale;
+import java.util.Objects;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -39,8 +41,8 @@ public class ChatWebSocketController {
 
     private Long resolveSenderId(String username) {
         try {
-            Long userId = Long.parseLong(username);
-            if (userRepository.existsById(userId)) {
+            Long userId = Long.valueOf(username);
+            if (userRepository.existsById(Objects.requireNonNull(userId))) {
                 return userId;
             }
         } catch (NumberFormatException ignored) {
@@ -53,19 +55,37 @@ public class ChatWebSocketController {
     }
 
     private MessageDto persistAndBroadcast(SendMessageRequest request, Long senderId) {
-        Conversation conv = conversationRepository.findById(request.getConversationId())
+        Long conversationId = request.getConversationId();
+        if (conversationId == null) {
+            throw new RuntimeException("Conversation ID is required");
+        }
+
+        Conversation conv = conversationRepository.findById(conversationId)
                 .orElseThrow(() -> new RuntimeException("Conversation not found"));
 
         if (!conv.getUserAId().equals(senderId) && !conv.getUserBId().equals(senderId)) {
             throw new RuntimeException("Not part of this conversation");
         }
 
-        Message saved = messageRepository.save(
-                new Message(request.getConversationId(), senderId, request.getContent())
-        );
+        String rawType = request.getMessageType() == null ? "TEXT" : request.getMessageType();
+        String messageType = rawType.trim().toUpperCase(Locale.ROOT);
+        if (!"TEXT".equals(messageType) && !"AUDIO".equals(messageType)) {
+            throw new RuntimeException("Unsupported message type");
+        }
+
+        String content = request.getContent() == null ? "" : request.getContent().trim();
+        if (content.isEmpty()) {
+            throw new RuntimeException("Message content cannot be empty");
+        }
+
+        Message message = new Message(conversationId, senderId, content);
+        message.setMessageType(messageType);
+        message.setDelivered(false);
+
+        Message saved = messageRepository.save(message);
 
         MessageDto dto = new MessageDto(saved);
-        messagingTemplate.convertAndSend("/topic/conversation." + request.getConversationId(), dto);
+        messagingTemplate.convertAndSend("/topic/conversation." + conversationId, dto);
         return dto;
     }
 
@@ -81,7 +101,11 @@ public class ChatWebSocketController {
 
     @PostMapping("/messages/send")
     public ResponseEntity<?> sendViaRest(@RequestBody SendMessageRequest request, Authentication auth) {
-        Long senderId = resolveSenderId(auth.getName());
-        return ResponseEntity.ok(persistAndBroadcast(request, senderId));
+        try {
+            Long senderId = resolveSenderId(auth.getName());
+            return ResponseEntity.ok(persistAndBroadcast(request, senderId));
+        } catch (RuntimeException ex) {
+            return ResponseEntity.badRequest().body(ex.getMessage());
+        }
     }
 }

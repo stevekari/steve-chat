@@ -30,6 +30,34 @@ npm run dev
 
 Starts on **http://localhost:5173**.
 
+## Deploying with Docker
+
+This repo now includes Dockerfiles for both services and a root `docker-compose.yml`.
+
+Build and run everything:
+
+```
+docker compose up --build
+```
+
+Services:
+
+- Frontend: **http://localhost:5173**
+- Backend: **http://localhost:8080**
+
+Important environment variables (set in compose or your platform):
+
+- `VITE_API_URL` (frontend build arg): public backend URL used by REST + WebSocket
+- `APP_CORS_ALLOWED_ORIGINS` (backend): comma-separated allowed frontend origins
+- `JWT_SECRET` (backend): secret used to sign JWTs
+- `PORT` (backend): HTTP port for Spring Boot
+
+Stop containers:
+
+```
+docker compose down
+```
+
 ## How it works
 
 1. **Register/Login** → `/auth/register`, `/auth/login` return a JWT, stored in `localStorage`.
@@ -45,4 +73,4 @@ When you're ready for a real database, point `application.properties` at MySQL/P
 
 - Controllers talk directly to repositories — no service layer, matching the simple-architecture style used in Steve Forms / Fox Admin.
 - JWT secret in `application.properties` is a dev placeholder — replace it before deploying anywhere real.
-- CORS and the WebSocket's allowed origin are both hardcoded to `http://localhost:5173`; update both if you deploy the frontend elsewhere.
+- CORS and WebSocket allowed origins are controlled by `APP_CORS_ALLOWED_ORIGINS`.

@@ -17,7 +17,15 @@ export default function Chat({ currentUserId }) {
   const bottomRef = useRef(null);
 
   const handleIncoming = useCallback((message) => {
-    setMessages((prev) => [...prev, message]);
+    setMessages((prev) => {
+      const idx = prev.findIndex((m) => m.id === message.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...next[idx], ...message };
+        return next;
+      }
+      return [...prev, message];
+    });
   }, []);
 
   const { sendMessage } = useWebSocket(conversationId, handleIncoming);

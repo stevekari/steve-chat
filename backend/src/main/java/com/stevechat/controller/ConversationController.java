@@ -1,5 +1,19 @@
 package com.stevechat.controller;
 
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import com.stevechat.dto.ConversationDto;
 import com.stevechat.dto.MessageDto;
 import com.stevechat.dto.UserDto;
@@ -9,12 +23,6 @@ import com.stevechat.entity.User;
 import com.stevechat.repository.ConversationRepository;
 import com.stevechat.repository.MessageRepository;
 import com.stevechat.repository.UserRepository;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/conversations")
@@ -23,13 +31,39 @@ public class ConversationController {
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
     private final UserRepository userRepository;
+    private final SimpMessagingTemplate messagingTemplate;
 
     public ConversationController(ConversationRepository conversationRepository,
                                    MessageRepository messageRepository,
-                                   UserRepository userRepository) {
+                                   UserRepository userRepository,
+                                   SimpMessagingTemplate messagingTemplate) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.userRepository = userRepository;
+        this.messagingTemplate = messagingTemplate;
+    }
+
+    private void markDeliveredAndBroadcast(Long conversationId, Long viewerId) {
+        List<Message> undelivered = messageRepository
+                .findByConversationIdAndSenderIdNotAndDeliveredFalse(conversationId, viewerId);
+
+        if (undelivered.isEmpty()) {
+            return;
+        }
+
+        LocalDateTime deliveredAt = LocalDateTime.now();
+        for (Message message : undelivered) {
+            message.setDelivered(true);
+            message.setDeliveredAt(deliveredAt);
+        }
+
+        List<Message> updatedMessages = messageRepository.saveAll(undelivered);
+        for (Message updated : updatedMessages) {
+            messagingTemplate.convertAndSend(
+                    "/topic/conversation." + conversationId,
+                    new MessageDto(updated)
+            );
+        }
     }
 
     private User currentUser(Authentication auth) {
@@ -68,7 +102,7 @@ public class ConversationController {
                 .stream()
                 .map(conv -> {
                     Long otherId = conv.getUserAId().equals(me.getId()) ? conv.getUserBId() : conv.getUserAId();
-                    User other = userRepository.findById(otherId).orElse(null);
+                    User other = otherId == null ? null : userRepository.findById(otherId).orElse(null);
                     UserDto otherDto = other != null ? new UserDto(other) : null;
 
                     Message last = messageRepository
@@ -78,7 +112,9 @@ public class ConversationController {
                     return new ConversationDto(
                             conv.getId(),
                             otherDto,
-                            last != null ? last.getContent() : null,
+                            last != null
+                                ? ("AUDIO".equals(last.getMessageType()) ? "Voice message" : last.getContent())
+                                : null,
                             last != null ? last.getTimestamp() : conv.getCreatedAt()
                     );
                 })
@@ -88,6 +124,10 @@ public class ConversationController {
    
     @GetMapping("/{id}/messages")
     public ResponseEntity<?> getMessages(@PathVariable Long id, Authentication auth) {
+        if (id == null) {
+            return ResponseEntity.badRequest().body("Conversation id is required");
+        }
+
         User me = currentUser(auth);
         Conversation conv = conversationRepository.findById(id).orElse(null);
 
@@ -97,6 +137,8 @@ public class ConversationController {
         if (!conv.getUserAId().equals(me.getId()) && !conv.getUserBId().equals(me.getId())) {
             return ResponseEntity.status(403).body("Not part of this conversation");
         }
+
+        markDeliveredAndBroadcast(id, me.getId());
 
         List<MessageDto> messages = messageRepository.findByConversationIdOrderByTimestampAsc(id)
                 .stream()

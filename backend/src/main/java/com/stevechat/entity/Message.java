@@ -1,7 +1,14 @@
 package com.stevechat.entity;
 
-import jakarta.persistence.*;
 import java.time.LocalDateTime;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Lob;
+import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "messages")
@@ -17,8 +24,17 @@ public class Message {
     @Column(nullable = false)
     private Long senderId;
 
-    @Column(nullable = false, length = 2000)
+    @Lob
+    @Column(columnDefinition = "TEXT")
     private String content;
+
+    @Column(nullable = false, length = 16)
+    private String messageType = "TEXT";
+
+    @Column(nullable = false)
+    private boolean delivered = false;
+
+    private LocalDateTime deliveredAt;
 
     private LocalDateTime timestamp = LocalDateTime.now();
 
@@ -28,6 +44,8 @@ public class Message {
         this.conversationId = conversationId;
         this.senderId = senderId;
         this.content = content;
+        this.messageType = "TEXT";
+        this.delivered = false;
     }
 
     public Long getId() { return id; }
@@ -41,6 +59,15 @@ public class Message {
 
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content; }
+
+    public String getMessageType() { return messageType; }
+    public void setMessageType(String messageType) { this.messageType = messageType; }
+
+    public boolean isDelivered() { return delivered; }
+    public void setDelivered(boolean delivered) { this.delivered = delivered; }
+
+    public LocalDateTime getDeliveredAt() { return deliveredAt; }
+    public void setDeliveredAt(LocalDateTime deliveredAt) { this.deliveredAt = deliveredAt; }
 
     public LocalDateTime getTimestamp() { return timestamp; }
     public void setTimestamp(LocalDateTime timestamp) { this.timestamp = timestamp; }

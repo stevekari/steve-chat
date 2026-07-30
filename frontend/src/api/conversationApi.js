@@ -17,8 +17,17 @@ export function getMessages(conversationId) {
     .then((res) => res.data);
 }
 
-export function sendMessageRest(conversationId, content) {
+export function sendMessageRest(
+  conversationId,
+  content,
+  messageType = "TEXT",
+  requestOptions = {},
+) {
   return api
-    .post("/messages/send", { conversationId, content })
+    .post(
+      "/messages/send",
+      { conversationId, content, messageType },
+      requestOptions,
+    )
     .then((res) => res.data);
 }
